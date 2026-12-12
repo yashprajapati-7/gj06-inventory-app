@@ -55,6 +55,33 @@ if (isset($_POST['save_all_soh'])) {
     exit;
 }
 
+if (isset($_POST['save_all_mos'])) {
+    if (!is_admin()) die('Access denied');
+    $mosValues = is_array($_POST['mos'] ?? null) ? $_POST['mos'] : [];
+    $select = $conn->prepare('SELECT csoh, soh FROM products WHERE id=? LIMIT 1');
+    $update = $conn->prepare('UPDATE products SET csoh=?, op=? WHERE id=?');
+    $conn->begin_transaction();
+    foreach ($mosValues as $id => $value) {
+        $id = (int)$id;
+        if ($value === '') continue;
+        $mos = max((int)$value, 0);
+        $select->bind_param('i', $id);
+        $select->execute();
+        $row = $select->get_result()->fetch_assoc();
+        if (!$row || (int)$row['csoh'] === $mos) continue;
+        $po = max($mos - (int)$row['soh'], 0);
+        $update->bind_param('iii', $mos, $po, $id);
+        $update->execute();
+    }
+    $conn->commit();
+    $redirectParams = ['supplier_id=' . $supplierId];
+    if ($search !== '') $redirectParams[] = 'search=' . urlencode($search);
+    if ($unitFilter !== '') $redirectParams[] = 'unit=' . urlencode($unitFilter);
+    $redirectParams[] = 'msg=mos_updated';
+    header('Location: products.php?' . implode('&', $redirectParams));
+    exit;
+}
+
 if (isset($_POST['update_soh'])) {
     $id = (int)($_POST['id'] ?? 0);
     $soh = max((int)($_POST['soh'] ?? 0), 0);
@@ -226,6 +253,7 @@ if (isset($_GET['msg'])) {
     if ($_GET['msg'] === 'saved') $message = 'Product saved.';
     if ($_GET['msg'] === 'deleted') $message = 'Product deleted.';
     if ($_GET['msg'] === 'soh_updated') $message = 'SOH updated.';
+    if ($_GET['msg'] === 'mos_updated') $message = 'MOS updated.';
     if ($_GET['msg'] === 'unit_added') $message = 'Unit added.';
     if ($_GET['msg'] === 'unit_updated') $message = 'Unit updated.';
     if ($_GET['msg'] === 'unit_deleted') $message = 'Unit deleted.';
@@ -430,7 +458,12 @@ include __DIR__ . '/partials/header.php';
   <div class='section-head soh-list-head'>
     <h2>Product List</h2>
     <?php if ($products->num_rows > 0): ?>
-      <button type='button' class='btn btn-dark btn-small' id='sohEditBtn' onclick='toggleSohEdit(true)'>Edit SOH</button>
+      <div class='bulk-edit-btns' id='bulkEditBtns'>
+        <?php if (is_admin()): ?>
+          <button type='button' class='btn btn-outline btn-small' onclick='toggleMosEdit(true)'>Edit MOS</button>
+        <?php endif; ?>
+        <button type='button' class='btn btn-dark btn-small' onclick='toggleSohEdit(true)'>Edit SOH</button>
+      </div>
     <?php endif; ?>
   </div>
 
@@ -453,6 +486,27 @@ include __DIR__ . '/partials/header.php';
       <button type='submit' name='save_all_soh' class='btn btn-dark btn-small'>Save All</button>
     </div>
   </form>
+
+  <?php if (is_admin()): ?>
+  <form method='post' id='mosBulkForm' class='soh-bulk' style='display:none'>
+    <?php mysqli_data_seek($products, 0); while ($p = $products->fetch_assoc()): ?>
+      <div class='soh-bulk-row' data-soh='<?= (int)$p['soh'] ?>'>
+        <div class='soh-bulk-info'>
+          <div class='soh-bulk-name'><?= esc($p['product_name']) ?></div>
+          <div class='soh-bulk-meta'>SOH <?= (int)$p['soh'] ?> &middot; PO <strong class='soh-bulk-po'><?= (int)$p['op'] ?></strong> <?= esc($p['unit']) ?></div>
+        </div>
+        <div class='soh-bulk-control'>
+          <input type='number' name='mos[<?= (int)$p['id'] ?>]' value='<?= (int)$p['csoh'] ?>' data-orig='<?= (int)$p['csoh'] ?>' min='0' step='1' inputmode='numeric' pattern='[0-9]*' class='qty-input' oninput='mosRowChanged(this)'>
+        </div>
+      </div>
+    <?php endwhile; ?>
+    <div class='soh-bulk-bar'>
+      <span id='mosChangedCount'>No changes yet</span>
+      <button type='button' class='btn btn-outline btn-small' onclick='toggleMosEdit(false)'>Cancel</button>
+      <button type='submit' name='save_all_mos' class='btn btn-dark btn-small'>Save All</button>
+    </div>
+  </form>
+  <?php endif; ?>
   <?php endif; ?>
 
   <div id='sohReadView'>

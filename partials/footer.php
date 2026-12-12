@@ -23,28 +23,39 @@ function changeQty(button, amount) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function toggleSohEdit(open) {
-  const form = document.getElementById('sohBulkForm');
+function toggleBulkEdit(formId, open, label, onRow) {
+  const form = document.getElementById(formId);
   const read = document.getElementById('sohReadView');
-  const btn = document.getElementById('sohEditBtn');
+  const btns = document.getElementById('bulkEditBtns');
   if (!form) return;
-  if (!open && form.querySelector('.soh-bulk-row.changed') && !confirm('Discard your SOH changes?')) return;
+  if (!open && form.querySelector('.soh-bulk-row.changed') && !confirm('Discard your ' + label + ' changes?')) return;
   if (!open) form.reset();
-  form.querySelectorAll('.qty-input').forEach(sohRowChanged);
+  form.querySelectorAll('.qty-input').forEach(onRow);
   form.style.display = open ? 'block' : 'none';
   if (read) read.style.display = open ? 'none' : 'block';
-  if (btn) btn.style.display = open ? 'none' : '';
+  if (btns) btns.style.display = open ? 'none' : '';
 }
 
-function sohRowChanged(input) {
+function bulkRowChanged(input, formId, countId, po) {
   const row = input.closest('.soh-bulk-row');
   if (!row) return;
-  const soh = Math.max(parseInt(input.value || 0, 10), 0);
-  row.querySelector('.soh-bulk-po').textContent = Math.max(parseInt(row.dataset.mos, 10) - soh, 0);
-  row.classList.toggle('changed', String(soh) !== input.dataset.orig);
-  const count = document.querySelectorAll('#sohBulkForm .soh-bulk-row.changed').length;
-  const label = document.getElementById('sohChangedCount');
+  const value = Math.max(parseInt(input.value || 0, 10), 0);
+  row.querySelector('.soh-bulk-po').textContent = Math.max(po(row, value), 0);
+  row.classList.toggle('changed', String(value) !== input.dataset.orig);
+  const count = document.querySelectorAll('#' + formId + ' .soh-bulk-row.changed').length;
+  const label = document.getElementById(countId);
   if (label) label.textContent = count ? count + ' changed' : 'No changes yet';
+}
+
+function toggleSohEdit(open) { toggleBulkEdit('sohBulkForm', open, 'SOH', sohRowChanged); }
+function toggleMosEdit(open) { toggleBulkEdit('mosBulkForm', open, 'MOS', mosRowChanged); }
+
+function sohRowChanged(input) {
+  bulkRowChanged(input, 'sohBulkForm', 'sohChangedCount', function (row, soh) { return parseInt(row.dataset.mos, 10) - soh; });
+}
+
+function mosRowChanged(input) {
+  bulkRowChanged(input, 'mosBulkForm', 'mosChangedCount', function (row, mos) { return mos - parseInt(row.dataset.soh, 10); });
 }
 
 function openProductModal() {
